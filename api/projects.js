@@ -3,8 +3,8 @@ const validFolder = value => typeof value === 'string' &&
   /^[\p{L}\p{N}_ -]{1,32}$/u.test(value.trim());
 
 async function redis(command) {
-  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+  const url = process.env.STVORHOUSE_KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+  const token = process.env.STVORHOUSE_KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
   if (!url || !token) throw new Error('Storage unavailable');
   const response = await fetch(url.replace(/\/$/, ''), {
     method: 'POST',
