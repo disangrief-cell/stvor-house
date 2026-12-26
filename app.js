@@ -39,6 +39,7 @@ const furnitureTypes={
   bath:{name:'Ванна',w:.75,d:1.7,h:.55,color:'#b0c3bd'},
   wardrobe:{name:'Шкаф',w:1.2,d:.6,h:2.1,color:'#a99176'}
 };
+const projectGroups=['Общие','test','zhenya','alex'];
 function fresh(){
   return {id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),name:'Дом у сада',width:12,depth:9,roofColor:0,roof:'gable',pitch:28,overhang:0.45,floors:[makeFloor(true)]};
 }
@@ -54,6 +55,7 @@ function makeFloor(ground=false){
 }
 const clone = x => JSON.parse(JSON.stringify(x));
 function upgrade(p){
+  if(!projectGroups.includes(p.group))p.group='Общие';
   if(!Array.isArray(p.floors)||!p.floors.length){
     const f=makeFloor(true);
     for(const k of Object.keys(f))if(p[k]!==undefined){f[k]=p[k];delete p[k];}
@@ -63,7 +65,7 @@ function upgrade(p){
   return p;
 }
 const storageKey='stvor-house-studio-v1';
-let library=[],current,floor,activeFloor=0,elevation=0,roomKey='',roomTool='',furnitureTool='',furnitureIndex=-1;
+let library=[],current,floor,activeFloor=0,elevation=0,roomKey='',roomTool='',furnitureTool='',furnitureIndex=-1,browseGroup='Общие';
 try{const saved=JSON.parse(localStorage.getItem(storageKey)||'null'); if(saved&&Array.isArray(saved.projects)&&saved.projects.length){library=saved.projects;current=clone(library.find(p=>p.id===saved.active)||library[0]);}}catch{}
 if(!current){current=fresh();library=[clone(current)];}
 library=library.map(upgrade);current=upgrade(current);
@@ -574,7 +576,7 @@ function render(){
   const scroll=document.querySelector('.sidebar')?.scrollTop||0;
   const app=document.getElementById('app');
   app.innerHTML='<header class="topbar"><div class="brand">'+mark+'<div><div class="brandname">Створ</div><div class="brandtag">House studio</div></div></div><div class="divider"></div>'+
-    '<div class="projecthead"><input aria-label="Название проекта" id="projectName" value="'+esc(current.name)+'"><div class="savehint"><i class="dot"></i> Сохранено на устройстве</div></div>'+
+    '<div class="projecthead"><input aria-label="Название проекта" id="projectName" value="'+esc(current.name)+'"><div class="savehint"><i class="dot"></i> Папка: '+esc(current.group||'Общие')+' · сохранено в браузере</div></div>'+
     '<div class="actions"><button class="iconbtn" data-action="undo" title="Отменить" aria-label="Отменить" '+(!undoStack.length?'disabled':'')+'>'+ico('undo')+'</button>'+
     '<button class="iconbtn" data-action="redo" title="Повторить" aria-label="Повторить" '+(!redoStack.length?'disabled':'')+'>'+ico('redo')+'</button>'+
     '<button data-action="projects" title="Мои проекты" aria-label="Мои проекты">'+ico('folder')+'<span class="actionlabel">Мои проекты</span></button>'+
@@ -698,12 +700,15 @@ function normalize(){
   bindFloor(active);
   selected=Math.max(0,Math.min(selected,floor.openings.length-1));
 }
-function openModal(kind){
+function openModal(kind,group=null){
   closeModal();modal=kind;
+  if(kind==='projects')browseGroup=projectGroups.includes(group)?group:(current.group||'Общие');
   const wrap=document.createElement('div');wrap.className='modalback';wrap.id='modalWrap';
   let content='';
-  if(kind==='projects')content='<h2>Мои проекты</h2><p class="sub" style="margin-top:5px">Проекты автоматически сохраняются в этом браузере. Файл можно скачать и открыть позже на другом устройстве.</p>'+
-    '<div class="projectlist" style="margin:15px 0">'+library.map(p=>'<div class="projectitem"><div class="projectinfo"><b>'+esc(p.name)+'</b><p class="sub">'+fmt(p.width*p.depth)+' м² · '+p.floors.length+' эт.'+(p.updatedAt?' · '+esc(new Date(p.updatedAt).toLocaleDateString('ru-RU')):'')+'</p></div><div class="projectbuttons"><button class="iconbtn" data-fileproject="'+esc(p.id)+'" title="Скачать файл проекта" aria-label="Скачать файл проекта">'+ico('download')+'</button><button data-load="'+esc(p.id)+'" '+(p.id===current.id?'disabled':'')+'>'+(p.id===current.id?'Открыт':'Открыть')+'</button></div></div>').join('')+'</div>'+
+  if(kind==='projects')content='<h2>Мои проекты</h2><p class="sub" style="margin-top:5px">Выберите папку. Все папки доступны в этом браузере.</p>'+
+    '<div class="group-tabs">'+projectGroups.map(g=>'<button data-group="'+esc(g)+'" class="'+(g===browseGroup?'primary':'')+'">'+esc(g)+'</button>').join('')+'</div>'+
+    '<div class="projectlist" style="margin:15px 0">'+(library.filter(p=>(p.group||'Общие')===browseGroup).map(p=>'<div class="projectitem"><div class="projectinfo"><b>'+esc(p.name)+'</b><p class="sub">'+fmt(p.width*p.depth)+' м² · '+p.floors.length+' эт.'+(p.updatedAt?' · '+esc(new Date(p.updatedAt).toLocaleDateString('ru-RU')):'')+'</p>'+
+    '<label class="movegroup">Переместить<select data-moveproject="'+esc(p.id)+'">'+projectGroups.map(g=>'<option '+(g===browseGroup?'selected':'')+'>'+esc(g)+'</option>').join('')+'</select></label></div><div class="projectbuttons"><button class="iconbtn" data-fileproject="'+esc(p.id)+'" title="Скачать файл проекта" aria-label="Скачать файл проекта">'+ico('download')+'</button><button data-load="'+esc(p.id)+'" '+(p.id===current.id?'disabled':'')+'>'+(p.id===current.id?'Открыт':'Открыть')+'</button></div></div>').join('')||'<p class="sub">В этой папке пока нет проектов.</p>')+'</div>'+
     '<div class="row"><button class="primary" data-action="newproject">'+ico('plus')+' Новый проект</button><button data-action="import">'+ico('folder')+' Открыть файл</button></div>';
   if(kind==='export')content='<h2>Экспорт проекта</h2><p class="sub" style="margin-top:5px">Сохраните файл проекта, чтобы продолжить работу позже.</p><div style="margin-top:16px"><button class="wide" data-export="json">'+ico('download')+' Файл проекта .stvor.json</button><button class="wide" style="margin-top:8px" data-export="svg">'+ico('plan')+' План текущего этажа SVG</button></div>';
   wrap.innerHTML='<div class="modal" role="dialog" aria-modal="true">'+content+'<button class="wide" style="margin-top:14px" data-action="close">Закрыть</button></div>';
@@ -809,6 +814,7 @@ function addOpening(type){
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b||b.disabled)return;
   const d=b.dataset;
+  if(d.group){openModal('projects',d.group);return;}
   if(d.fileproject){const p=library.find(p=>p.id===d.fileproject);if(p){downloadFile(JSON.stringify(p,null,2),'application/json','stvor.json',p.name);notify('Файл проекта подготовлен');}return;}
   if(d.furniture){furnitureTool=d.furniture;roomTool='furniture';furnitureIndex=-1;mode='plan';render();notify('Нажмите на плане, чтобы поставить предмет');if(window.innerWidth<=640)document.querySelector('.scene').scrollIntoView({block:'start',behavior:'smooth'});return;}
   if(d.floor!==undefined){switchFloor(+d.floor);return;}
@@ -830,7 +836,7 @@ document.addEventListener('click',e=>{
     case 'projects':openModal('projects');break;
     case 'export':openModal('export');break;
     case 'close':closeModal();break;
-    case 'newproject':current=fresh();current.floors=[makeFloor()];bindFloor(0);current.name='Новый дом '+(library.length+1);undoStack=[];redoStack=[];selected=0;roomKey='';save();closeModal();switchStage(0);break;
+    case 'newproject':current=fresh();current.floors=[makeFloor()];current.group=browseGroup;bindFloor(0);current.name='Новый дом '+(library.length+1);undoStack=[];redoStack=[];selected=0;roomKey='';save();closeModal();switchStage(0);break;
     case 'addfloor':addFloor();break;
     case 'copyfloor':addFloor(true);break;
     case 'removefloor':if(current.floors.length>1&&activeFloor===current.floors.length-1){change(()=>{current.floors.pop();bindFloor();roomKey='';});notify('Этаж удалён');}break;
@@ -852,6 +858,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
   const el=e.target,d=el.dataset;
+  if(d.moveproject){const p=library.find(p=>p.id===d.moveproject);if(p&&projectGroups.includes(el.value)){p.group=el.value;if(p.id===current.id)current.group=el.value;save(false);render();openModal('projects',browseGroup);}return;}
   if(el.id==='projectName'){change(()=>current.name=el.value.trim().slice(0,70)||'Без названия',false);return;}
   if(d.num){const v=Number(el.value);change(()=>{
     const obj=['height','thick'].includes(d.num)?floor:current,old=obj[d.num];if(el.value!==''&&Number.isFinite(v)){
@@ -889,6 +896,7 @@ async function importProject(file){
     if(!p||!Number.isFinite(p.width)||!Number.isFinite(p.depth))throw Error();
     p=upgrade(p);
     const q=fresh();for(const k of ['width','depth','pitch','overhang'])if(Number.isFinite(p[k]))q[k]=p[k];
+    q.group=projectGroups.includes(browseGroup)?browseGroup:'Общие';
     q.name=String(p.name||'Импортированный дом').slice(0,70);
     if(['gable','shed','flat'].includes(p.roof))q.roof=p.roof;
     if(Number.isInteger(p.roofColor)&&roofs[p.roofColor])q.roofColor=p.roofColor;
