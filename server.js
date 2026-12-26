@@ -9,6 +9,10 @@ const files = {
 };
 const port = Number(process.env.PORT) || 8765;
 http.createServer((req, res) => {
+  if ((req.url || '').split('?')[0] === '/api/projects') {
+    require('./api/projects.js')(req, res);
+    return;
+  }
   const file = files[(req.url || '/').split('?')[0]];
   if (!file) { res.writeHead(404); res.end('Not found'); return; }
   fs.readFile(path.join(__dirname, file[0]), (error, data) => {
