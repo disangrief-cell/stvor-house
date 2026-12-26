@@ -843,6 +843,8 @@ document.addEventListener('submit',e=>{
 });
 for(const event of ['pointerdown','keydown','input'])document.addEventListener(event,()=>{lastInteraction=Date.now();},{capture:true});
 window.addEventListener('focus',syncCloud);
+window.addEventListener('online',syncCloud);
+window.addEventListener('offline',()=>setCloudState('offline'));
 setInterval(syncCloud,15000);
 function downloadFile(text,type,ext,name=current.name){
   const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');
