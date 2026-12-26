@@ -18,7 +18,7 @@ svg.ico{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;st
 .divider{height:34px;width:1px;background:var(--line)}
 .projecthead{display:flex;flex-direction:column;min-width:100px;flex:1}
 .projecthead input{border:0;background:transparent;color:#20332d;font-size:16px;font-weight:650;padding:2px 0;width:100%;outline:none}
-.savehint{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.savehint{font-size:11px;color:var(--muted);display:flex;align-items:center;gap:6px;border:0;background:transparent;min-height:0;padding:2px 0;font-weight:500;justify-content:flex-start;text-align:left}
 .dot{width:7px;height:7px;background:#4f906b;border-radius:50%;display:inline-block}
 .actions{display:flex;gap:7px;align-items:center}
 .iconbtn{width:38px;padding:8px}
@@ -107,3 +107,10 @@ input[type=checkbox]{accent-color:var(--green);width:16px;height:16px}
 @media(max-width:850px){.topbar{padding:0 14px;gap:12px}.workspace{grid-template-columns:270px minmax(0,1fr)}.panel{padding:19px 15px}.stagebar{padding:10px 12px;gap:4px}.stagebar button{padding:7px 9px}.stagebar .sep{width:8px}.brandtag{display:none}.scenehead{left:10px;right:10px;top:10px}.stats{left:10px;top:64px}.hint{max-width:220px}.scenebottom{left:10px;right:10px}}
 @media(max-width:850px){.floorbar{top:57px;left:10px}}
 @media(max-width:640px){.topbar{height:62px;gap:8px}.brandname{font-size:21px}.mark{width:27px;height:27px}.divider,.brandtag,.actionlabel,.stagebar .sep{display:none}.actions{gap:3px}.actions button{padding:6px;min-width:32px;width:32px;min-height:34px}.stagebar{padding:7px;gap:3px}.stagebar button{font-size:11px;gap:4px;padding:5px 7px;min-height:34px}.stagebar .num{width:17px;height:17px;font-size:9px}.workspace{display:flex;flex-direction:column;height:auto;min-height:0}.scene{order:-1;height:43vh;min-height:265px;max-height:430px}.sidebar{border-right:0;overflow:visible}.panel{padding:17px}.stats{display:none}.hint{font-size:10px;padding:6px}.zoom button{padding:4px 6px}.scenehead .seg button{font-size:11px;padding:5px 8px}.scenebottom{bottom:8px}.panelnav{padding:10px 17px}}
+@media(max-width:640px),(pointer:coarse){
+  .zoom{gap:4px;padding:4px}
+  .zoom button{min-width:44px;min-height:44px;padding:5px 9px;touch-action:manipulation;font-size:20px}
+  .zoom button[data-action="resetzoom"]{font-size:13px;min-width:48px}
+  .scenebottom{align-items:flex-end}
+  .hint{max-width:calc(100% - 165px)}
+}
