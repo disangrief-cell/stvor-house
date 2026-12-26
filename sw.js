@@ -1,5 +1,5 @@
 // Bump this version when the app shell changes.
-const CACHE = 'stvor-house-shell-v4';
+const CACHE = 'stvor-house-shell-v5';
 const SHELL = ['./', './index.html', './styles.css', './app.js',
   './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
