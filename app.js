@@ -43,8 +43,9 @@ const projectGroups=['Общие','test','zhenya','alex'];
 const folderName = value => String(value||'').trim().toLowerCase();
 const validFolder = value => /^[\p{L}\p{N}_ -]{1,32}$/u.test(value);
 function registerGroup(value){
-  if(typeof value==='string'&&validFolder(value)&&!projectGroups.includes(value))projectGroups.push(value);
+  if(typeof value==='string'&&validFolder(value)&&!projectGroups.some(g=>folderName(g)===folderName(value)))projectGroups.push(value);
 }
+function canonicalGroup(value){return projectGroups.find(g=>folderName(g)===folderName(value))||value;}
 function fresh(){
   return {id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),name:'Дом у сада',width:12,depth:9,roofColor:0,roof:'gable',pitch:28,overhang:0.45,floors:[makeFloor(true)]};
 }
@@ -80,8 +81,9 @@ try{
   if(cloudFolder)registerGroup(cloudFolder);
 }catch{}
 try{const saved=JSON.parse(localStorage.getItem(storageKey)||'null'); if(saved&&Array.isArray(saved.projects)&&saved.projects.length){library=saved.projects;current=clone(library.find(p=>p.id===saved.active)||library[0]);}}catch{}
-if(!current){current=fresh();library=[clone(current)];}
+if(!current){current=fresh();current.isTemplate=true;library=[clone(current)];}
 library=library.map(upgrade);current=upgrade(current);
+cloudFolder=canonicalGroup(cloudFolder||current.group||'Общие');
 function bindFloor(n=activeFloor){
   activeFloor=Math.max(0,Math.min(current.floors.length-1,n));floor=current.floors[activeFloor];
 }
@@ -90,11 +92,11 @@ let stage=0,mode='3d',dims=true,cut=false,yaw=0.62,tilt=0.52,zoom=1,selected=0,p
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = n => Number(n.toFixed(2)).toLocaleString('ru-RU',{maximumFractionDigits:2});
 function save(touch=true){
-  if(touch)current.updatedAt=new Date().toISOString();
+  if(touch){delete current.isTemplate;current.updatedAt=new Date().toISOString();}
   const i=library.findIndex(p=>p.id===current.id);
   if(i<0)library.push(clone(current));else library[i]=clone(current);
   try{localStorage.setItem(storageKey,JSON.stringify({active:current.id,projects:library}));}catch{notify('Не удалось сохранить в браузере');}
-  if(touch&&cloudFolder&&current.group===cloudFolder)queueCloud(current);
+  if(touch){cloudFolder=canonicalGroup(current.group||'Общие');try{localStorage.setItem('stvor-cloud-folder-v1',cloudFolder);}catch{}queueCloud(current);}
 }
 function notify(s){document.querySelector('.toast')?.remove();const el=document.createElement('div');el.className='toast';el.textContent=s;document.body.append(el);clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.remove(),2600);}
 function change(fn,refresh=true){
@@ -735,7 +737,7 @@ function openModal(kind,group=null){
 }
 function closeModal(){document.getElementById('modalWrap')?.remove();modal='';}
 function cloudLabel(){
-  if(!cloudFolder||current.group!==cloudFolder)return 'Папка: '+(current.group||'Общие')+' · открыть облако';
+  if(!cloudFolder||folderName(current.group)!==folderName(cloudFolder))return 'Папка: '+(current.group||'Общие')+' · открыть облако';
   return 'Облако: '+cloudFolder+' · '+({saved:'сохранено',saving:'сохранение…',offline:'нет связи',local:'подключение…'}[cloudState]||'подключение…');
 }
 function setCloudState(state){
@@ -746,7 +748,7 @@ function persistPending(){
   try{localStorage.setItem('stvor-cloud-pending-v1',JSON.stringify(cloudPending));}catch{notify('Не удалось сохранить очередь синхронизации');}
 }
 function queueCloud(project){
-  const key=project.group+'/'+project.id;
+  const key=folderName(project.group)+'/'+project.id;
   cloudPending[key]=clone(project);persistPending();setCloudState('saving');
   clearTimeout(cloudTimer);cloudTimer=setTimeout(syncCloud,800);
 }
@@ -761,10 +763,26 @@ function usableCloudProject(p){
     Array.isArray(p.floors)&&p.floors.length>0&&p.floors.length<=4&&p.floors.every(f=>f&&Array.isArray(f.partsX)&&Array.isArray(f.partsZ)&&Array.isArray(f.openings)&&f.rooms&&Number.isFinite(f.height)&&Number.isFinite(f.thick));
 }
 const modified = p => Date.parse(p?.updatedAt||'')||0;
+async function migrateLocalProjects(){
+  let done=false;try{done=localStorage.getItem('stvor-cloud-migration-v2')==='done';}catch{}
+  if(done)return;
+  const groups=[...new Set(library.filter(p=>!p.isTemplate).map(p=>folderName(p.group||'Общие')))];
+  for(const group of groups){
+    const {projects}=await cloudRequest(group);
+    if(!Array.isArray(projects))throw new Error('Invalid cloud response');
+    const remote=new Map(projects.filter(usableCloudProject).map(p=>[p.id,p]));
+    for(const p of library.filter(p=>folderName(p.group||'Общие')===group&&!p.isTemplate)){
+      const r=remote.get(p.id);
+      if(!r||modified(p)>modified(r))queueCloud(p);
+    }
+  }
+  try{localStorage.setItem('stvor-cloud-migration-v2','done');}catch{}
+}
 async function syncCloud(){
   if(cloudBusy||(!cloudFolder&&!Object.keys(cloudPending).length))return;
   cloudBusy=true;
   try{
+    await migrateLocalProjects();
     for(const [key,p] of Object.entries(cloudPending)){
       await cloudRequest(p.group,p);
       if(JSON.stringify(cloudPending[key])===JSON.stringify(p)){delete cloudPending[key];persistPending();}
@@ -775,7 +793,7 @@ async function syncCloud(){
       for(const raw of projects||[]){
         if(!usableCloudProject(raw))continue;
         const p=upgrade({...raw,group:cloudFolder}),i=library.findIndex(q=>q.id===p.id);
-        if(cloudPending[cloudFolder+'/'+p.id])continue;
+        if(cloudPending[folderName(cloudFolder)+'/'+p.id]||cloudPending[cloudFolder+'/'+p.id])continue;
         if(p.id===current.id){
           if(modified(p)>modified(current)&&!modal&&!document.hidden&&Date.now()-lastInteraction>2500){
             current=clone(p);bindFloor();roomKey='';furnitureIndex=-1;activeChanged=true;changed=true;
@@ -788,7 +806,7 @@ async function syncCloud(){
     }
     setCloudState(Object.keys(cloudPending).length?'saving':'saved');
   }catch{setCloudState('offline');}
-  finally{cloudBusy=false;}
+  finally{cloudBusy=false;if(cloudState!=='offline'&&Object.keys(cloudPending).length){clearTimeout(cloudTimer);cloudTimer=setTimeout(syncCloud,1000);}}
 }
 async function enterCloudFolder(name){
   const error=document.getElementById('cloudError');
@@ -798,7 +816,7 @@ async function enterCloudFolder(name){
   try{
     const {projects}=await cloudRequest(name);
     if(!Array.isArray(projects))throw new Error();
-    registerGroup(name);
+    registerGroup(name);name=canonicalGroup(name);
     const local=library.filter(p=>folderName(p.group)===name);
     const remote=projects.filter(usableCloudProject).map(p=>upgrade({...p,group:name}));
     const merged=new Map(remote.map(p=>[p.id,p]));
@@ -940,7 +958,7 @@ document.addEventListener('click',e=>{
   if(d.selectopening!==undefined){selected=+d.selectopening;render();return;}
   if(d.removeopening!==undefined){change(()=>floor.openings.splice(selected,1));return;}
   if(d.export){exportAs(d.export);return;}
-  if(d.load){const p=library.find(p=>p.id===d.load);if(p){current=clone(p);bindFloor(0);undoStack=[];redoStack=[];selected=0;roomKey='';save(false);closeModal();switchStage(0);}return;}
+  if(d.load){const p=library.find(p=>p.id===d.load);if(p){current=clone(p);cloudFolder=canonicalGroup(current.group||'Общие');try{localStorage.setItem('stvor-cloud-folder-v1',cloudFolder);}catch{}bindFloor(0);undoStack=[];redoStack=[];selected=0;roomKey='';save(false);closeModal();switchStage(0);syncCloud();}return;}
   switch(d.action){
     case 'undo':undo();break;
     case 'redo':redo();break;
@@ -1001,6 +1019,12 @@ document.addEventListener('change',e=>{
       else if(el.value!==''&&Number.isFinite(Number(el.value)))o[d.opening]=Number(el.value);},false);return;
   }
   if(el.id==='importFile'&&el.files[0])importProject(el.files[0]);
+});
+document.addEventListener('input',e=>{
+  if(e.target.id==='projectName'){
+    current.name=e.target.value.slice(0,70)||'Без названия';
+    save();
+  }
 });
 async function importProject(file){
   try{
