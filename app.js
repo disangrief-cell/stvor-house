@@ -721,7 +721,7 @@ function openModal(kind,group=null){
   if(kind==='projects')browseGroup=projectGroups.includes(group)?group:(current.group||'Общие');
   const wrap=document.createElement('div');wrap.className='modalback';wrap.id='modalWrap';
   let content='';
-  if(kind==='projects')content='<h2>Мои проекты</h2><p class="sub" style="margin-top:5px">Выберите папку. Все папки доступны в этом браузере.</p>'+
+  if(kind==='projects')content='<h2>Мои проекты</h2><p class="sub" style="margin-top:5px">Выберите папку. Изменения автоматически сохраняются в облаке.</p>'+
     '<div class="group-tabs">'+projectGroups.map(g=>'<button data-group="'+esc(g)+'" class="'+(g===browseGroup?'primary':'')+'">'+esc(g)+'</button>').join('')+'</div>'+
     '<div class="projectlist" style="margin:15px 0">'+(library.filter(p=>(p.group||'Общие')===browseGroup).map(p=>'<div class="projectitem"><div class="projectinfo"><b>'+esc(p.name)+'</b><p class="sub">'+fmt(p.width*p.depth)+' м² · '+p.floors.length+' эт.'+(p.updatedAt?' · '+esc(new Date(p.updatedAt).toLocaleDateString('ru-RU')):'')+'</p>'+
     (p.group===cloudFolder&&cloudFolder?'<p class="sub">Облачная папка</p>':'<label class="movegroup">Переместить<select data-moveproject="'+esc(p.id)+'">'+projectGroups.map(g=>'<option '+(g===browseGroup?'selected':'')+'>'+esc(g)+'</option>').join('')+'</select></label>')+'</div><div class="projectbuttons"><button class="iconbtn" data-fileproject="'+esc(p.id)+'" title="Скачать файл проекта" aria-label="Скачать файл проекта">'+ico('download')+'</button><button data-load="'+esc(p.id)+'" '+(p.id===current.id?'disabled':'')+'>'+(p.id===current.id?'Открыт':'Открыть')+'</button></div></div>').join('')||'<p class="sub">В этой папке пока нет проектов.</p>')+'</div>'+
@@ -988,7 +988,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
   const el=e.target,d=el.dataset;
-  if(d.moveproject){const p=library.find(p=>p.id===d.moveproject);if(p&&projectGroups.includes(el.value)){p.group=el.value;p.updatedAt=new Date().toISOString();if(p.id===current.id){current.group=p.group;current.updatedAt=p.updatedAt;}save(false);if(cloudFolder&&p.group===cloudFolder)queueCloud(p);render();openModal('projects',browseGroup);}return;}
+  if(d.moveproject){const p=library.find(p=>p.id===d.moveproject);if(p&&projectGroups.includes(el.value)){p.group=el.value;p.updatedAt=new Date().toISOString();if(p.id===current.id){current.group=p.group;current.updatedAt=p.updatedAt;cloudFolder=canonicalGroup(p.group);try{localStorage.setItem('stvor-cloud-folder-v1',cloudFolder);}catch{}}save(false);queueCloud(p);render();openModal('projects',browseGroup);}return;}
   if(el.id==='projectName'){change(()=>current.name=el.value.trim().slice(0,70)||'Без названия',false);return;}
   if(d.num){const v=Number(el.value);change(()=>{
     const obj=['height','thick'].includes(d.num)?floor:current,old=obj[d.num];if(el.value!==''&&Number.isFinite(v)){
