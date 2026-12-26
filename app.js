@@ -621,8 +621,27 @@ function switchStage(n){
   zoom=1;render();const side=document.querySelector('.sidebar');if(side)side.scrollTop=0;
 }
 function setupCanvas(){
-  let drag=null;
+  let drag=null,gesture=null;
+  const touches=new Map();
+  const touchDistance=()=>{
+    const [a,b]=[...touches.values()];
+    return Math.hypot(a.x-b.x,a.y-b.y);
+  };
   canvas.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='touch'){
+      if(touches.size>=2)return;
+      touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(touches.size===2){
+        canvas.setPointerCapture(e.pointerId);
+        gesture={distance:Math.max(1,touchDistance()),zoom};
+        // A pinch must not also move a wall or a piece of furniture.
+        if(drag&&JSON.stringify(drag.before)!==JSON.stringify(current)){
+          current=drag.before;bindFloor();scheduleDraw();
+        }
+        drag=null;
+        return;
+      }
+    }
     if(!e.isPrimary||e.button!==0||drag)return;
     const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
     drag={pointerId:e.pointerId,x,y,yaw,tilt,kind:mode==='3d'?'orbit':'none',before:clone(current)};
@@ -652,6 +671,16 @@ function setupCanvas(){
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener('pointermove',e=>{
+    if(touches.has(e.pointerId)){
+      touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(gesture){
+        if(touches.size===2){
+          zoom=Math.max(.5,Math.min(2.5,gesture.zoom*touchDistance()/gesture.distance));
+          updateZoom();scheduleDraw();
+        }
+        return;
+      }
+    }
     if(!drag||e.pointerId!==drag.pointerId)return;
     const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
     if(drag.kind==='orbit'){yaw=drag.yaw+(x-drag.x)*.008;tilt=Math.max(.12,Math.min(1.38,drag.tilt+(y-drag.y)*.006));scheduleDraw();}
@@ -676,6 +705,13 @@ function setupCanvas(){
     }
   });
   const end=e=>{
+    if(touches.has(e.pointerId)){
+      touches.delete(e.pointerId);
+      if(gesture){
+        if(!touches.size)gesture=null;
+        return;
+      }
+    }
     if(!drag||e.pointerId!==drag.pointerId)return;
     if(drag?.kind==='room'){roomKey=drag.key;roomTool='';drag=null;render();return;}
     if(drag?.kind==='place'){const d=drag;drag=null;placeFurniture(d.type,d.u,d.v);return;}

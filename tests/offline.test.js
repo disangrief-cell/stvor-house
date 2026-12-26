@@ -15,7 +15,7 @@ test('offline shell is precached and navigation falls back without caching API',
   };
   const caches = {
     async open() { return cache; },
-    async keys() { return ['stvor-house-shell-v2']; },
+    async keys() { return ['stvor-house-shell-v3']; },
     async delete() {},
     async match(request) { return entries.get(String(request.url || request)); }
   };
