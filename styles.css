@@ -94,6 +94,10 @@ h1{font-size:25px;letter-spacing:-.9px;line-height:1.2;margin:7px 0}
 .projectlist{max-height:48vh;overflow:auto}
 .projectinfo{min-width:0;overflow-wrap:anywhere}
 .projectbuttons{display:flex;align-items:center;gap:5px;flex:none}
+.group-tabs{display:flex;gap:5px;flex-wrap:wrap;margin-top:14px}
+.group-tabs button{min-height:32px;padding:5px 10px}
+.movegroup{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:11px;margin-top:5px}
+.movegroup select{border:1px solid var(--line);border-radius:5px;background:#fafbf8;padding:3px;color:inherit}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#173f32;color:#fff;padding:11px 18px;border-radius:10px;z-index:15;font-size:13px;box-shadow:0 4px 20px #0002}
 .checkline{display:flex;align-items:center;gap:8px;font-size:13px;margin:10px 0}
 input[type=checkbox]{accent-color:var(--green);width:16px;height:16px}
