@@ -40,6 +40,11 @@ const furnitureTypes={
   wardrobe:{name:'Шкаф',w:1.2,d:.6,h:2.1,color:'#a99176'}
 };
 const projectGroups=['Общие','test','zhenya','alex'];
+const folderName = value => String(value||'').trim().toLowerCase();
+const validFolder = value => /^[\p{L}\p{N}_ -]{1,32}$/u.test(value);
+function registerGroup(value){
+  if(typeof value==='string'&&validFolder(value)&&!projectGroups.includes(value))projectGroups.push(value);
+}
 function fresh(){
   return {id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),name:'Дом у сада',width:12,depth:9,roofColor:0,roof:'gable',pitch:28,overhang:0.45,floors:[makeFloor(true)]};
 }
@@ -55,7 +60,8 @@ function makeFloor(ground=false){
 }
 const clone = x => JSON.parse(JSON.stringify(x));
 function upgrade(p){
-  if(!projectGroups.includes(p.group))p.group='Общие';
+  if(!p.group||!validFolder(p.group))p.group='Общие';
+  registerGroup(p.group);
   if(!Array.isArray(p.floors)||!p.floors.length){
     const f=makeFloor(true);
     for(const k of Object.keys(f))if(p[k]!==undefined){f[k]=p[k];delete p[k];}
@@ -66,6 +72,13 @@ function upgrade(p){
 }
 const storageKey='stvor-house-studio-v1';
 let library=[],current,floor,activeFloor=0,elevation=0,roomKey='',roomTool='',furnitureTool='',furnitureIndex=-1,browseGroup='Общие';
+let cloudFolder='',cloudState='local',cloudPending={},cloudTimer,cloudBusy=false,lastInteraction=0;
+try{
+  cloudFolder=localStorage.getItem('stvor-cloud-folder-v1')||'';
+  if(!validFolder(cloudFolder))cloudFolder='';
+  cloudPending=JSON.parse(localStorage.getItem('stvor-cloud-pending-v1')||'{}');
+  if(cloudFolder)registerGroup(cloudFolder);
+}catch{}
 try{const saved=JSON.parse(localStorage.getItem(storageKey)||'null'); if(saved&&Array.isArray(saved.projects)&&saved.projects.length){library=saved.projects;current=clone(library.find(p=>p.id===saved.active)||library[0]);}}catch{}
 if(!current){current=fresh();library=[clone(current)];}
 library=library.map(upgrade);current=upgrade(current);
@@ -81,6 +94,7 @@ function save(touch=true){
   const i=library.findIndex(p=>p.id===current.id);
   if(i<0)library.push(clone(current));else library[i]=clone(current);
   try{localStorage.setItem(storageKey,JSON.stringify({active:current.id,projects:library}));}catch{notify('Не удалось сохранить в браузере');}
+  if(touch&&cloudFolder&&current.group===cloudFolder)queueCloud(current);
 }
 function notify(s){document.querySelector('.toast')?.remove();const el=document.createElement('div');el.className='toast';el.textContent=s;document.body.append(el);clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.remove(),2600);}
 function change(fn,refresh=true){
@@ -576,7 +590,7 @@ function render(){
   const scroll=document.querySelector('.sidebar')?.scrollTop||0;
   const app=document.getElementById('app');
   app.innerHTML='<header class="topbar"><div class="brand">'+mark+'<div><div class="brandname">Створ</div><div class="brandtag">House studio</div></div></div><div class="divider"></div>'+
-    '<div class="projecthead"><input aria-label="Название проекта" id="projectName" value="'+esc(current.name)+'"><div class="savehint"><i class="dot"></i> Папка: '+esc(current.group||'Общие')+' · сохранено в браузере</div></div>'+
+    '<div class="projecthead"><input aria-label="Название проекта" id="projectName" value="'+esc(current.name)+'"><button class="savehint" data-action="workspace" title="Открыть облачную папку"><i class="dot"></i><span data-cloudstatus>'+esc(cloudLabel())+'</span></button></div>'+
     '<div class="actions"><button class="iconbtn" data-action="undo" title="Отменить" aria-label="Отменить" '+(!undoStack.length?'disabled':'')+'>'+ico('undo')+'</button>'+
     '<button class="iconbtn" data-action="redo" title="Повторить" aria-label="Повторить" '+(!redoStack.length?'disabled':'')+'>'+ico('redo')+'</button>'+
     '<button data-action="projects" title="Мои проекты" aria-label="Мои проекты">'+ico('folder')+'<span class="actionlabel">Мои проекты</span></button>'+
@@ -708,13 +722,110 @@ function openModal(kind,group=null){
   if(kind==='projects')content='<h2>Мои проекты</h2><p class="sub" style="margin-top:5px">Выберите папку. Все папки доступны в этом браузере.</p>'+
     '<div class="group-tabs">'+projectGroups.map(g=>'<button data-group="'+esc(g)+'" class="'+(g===browseGroup?'primary':'')+'">'+esc(g)+'</button>').join('')+'</div>'+
     '<div class="projectlist" style="margin:15px 0">'+(library.filter(p=>(p.group||'Общие')===browseGroup).map(p=>'<div class="projectitem"><div class="projectinfo"><b>'+esc(p.name)+'</b><p class="sub">'+fmt(p.width*p.depth)+' м² · '+p.floors.length+' эт.'+(p.updatedAt?' · '+esc(new Date(p.updatedAt).toLocaleDateString('ru-RU')):'')+'</p>'+
-    '<label class="movegroup">Переместить<select data-moveproject="'+esc(p.id)+'">'+projectGroups.map(g=>'<option '+(g===browseGroup?'selected':'')+'>'+esc(g)+'</option>').join('')+'</select></label></div><div class="projectbuttons"><button class="iconbtn" data-fileproject="'+esc(p.id)+'" title="Скачать файл проекта" aria-label="Скачать файл проекта">'+ico('download')+'</button><button data-load="'+esc(p.id)+'" '+(p.id===current.id?'disabled':'')+'>'+(p.id===current.id?'Открыт':'Открыть')+'</button></div></div>').join('')||'<p class="sub">В этой папке пока нет проектов.</p>')+'</div>'+
+    (p.group===cloudFolder&&cloudFolder?'<p class="sub">Облачная папка</p>':'<label class="movegroup">Переместить<select data-moveproject="'+esc(p.id)+'">'+projectGroups.map(g=>'<option '+(g===browseGroup?'selected':'')+'>'+esc(g)+'</option>').join('')+'</select></label>')+'</div><div class="projectbuttons"><button class="iconbtn" data-fileproject="'+esc(p.id)+'" title="Скачать файл проекта" aria-label="Скачать файл проекта">'+ico('download')+'</button><button data-load="'+esc(p.id)+'" '+(p.id===current.id?'disabled':'')+'>'+(p.id===current.id?'Открыт':'Открыть')+'</button></div></div>').join('')||'<p class="sub">В этой папке пока нет проектов.</p>')+'</div>'+
+    '<button class="wide" data-action="workspace">'+ico('folder')+' Открыть облачную папку</button>'+
     '<div class="row"><button class="primary" data-action="newproject">'+ico('plus')+' Новый проект</button><button data-action="import">'+ico('folder')+' Открыть файл</button></div>';
   if(kind==='export')content='<h2>Экспорт проекта</h2><p class="sub" style="margin-top:5px">Сохраните файл проекта, чтобы продолжить работу позже.</p><div style="margin-top:16px"><button class="wide" data-export="json">'+ico('download')+' Файл проекта .stvor.json</button><button class="wide" style="margin-top:8px" data-export="svg">'+ico('plan')+' План текущего этажа SVG</button></div>';
+  if(kind==='workspace')content='<h2>Облачная папка</h2><p class="sub" style="margin-top:8px">Введите одинаковое имя на телефоне и компьютере. Проекты этой папки будут видны всем, кто знает её имя.</p>'+
+    '<form id="cloudForm" style="margin-top:15px"><label class="field">Имя папки<input type="text" name="folder" maxlength="32" required placeholder="Например, test" value="'+esc(cloudFolder)+'"></label>'+
+    '<p class="sub" style="margin-top:8px">При открытии локальные проекты с таким именем папки будут отправлены в облако.</p>'+
+    '<p class="sub" id="cloudError" role="status" style="margin-top:8px"></p><button class="primary wide" style="margin-top:10px" type="submit">Открыть и синхронизировать</button></form>';
   wrap.innerHTML='<div class="modal" role="dialog" aria-modal="true">'+content+'<button class="wide" style="margin-top:14px" data-action="close">Закрыть</button></div>';
   document.body.append(wrap);wrap.addEventListener('click',e=>{if(e.target===wrap)closeModal();});
 }
 function closeModal(){document.getElementById('modalWrap')?.remove();modal='';}
+function cloudLabel(){
+  if(!cloudFolder||current.group!==cloudFolder)return 'Папка: '+(current.group||'Общие')+' · открыть облако';
+  return 'Облако: '+cloudFolder+' · '+({saved:'сохранено',saving:'сохранение…',offline:'нет связи',local:'подключение…'}[cloudState]||'подключение…');
+}
+function setCloudState(state){
+  cloudState=state;
+  const el=document.querySelector('[data-cloudstatus]');if(el)el.textContent=cloudLabel();
+}
+function persistPending(){
+  try{localStorage.setItem('stvor-cloud-pending-v1',JSON.stringify(cloudPending));}catch{notify('Не удалось сохранить очередь синхронизации');}
+}
+function queueCloud(project){
+  const key=project.group+'/'+project.id;
+  cloudPending[key]=clone(project);persistPending();setCloudState('saving');
+  clearTimeout(cloudTimer);cloudTimer=setTimeout(syncCloud,800);
+}
+async function cloudRequest(folder,project){
+  const url='/api/projects?folder='+encodeURIComponent(folder);
+  const response=await fetch(url,project?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({folder,project})}:{cache:'no-store'});
+  if(!response.ok)throw new Error('Cloud unavailable');
+  return response.json();
+}
+function usableCloudProject(p){
+  return p&&typeof p.id==='string'&&typeof p.name==='string'&&Number.isFinite(p.width)&&Number.isFinite(p.depth)&&
+    Array.isArray(p.floors)&&p.floors.length>0&&p.floors.length<=4&&p.floors.every(f=>f&&Array.isArray(f.partsX)&&Array.isArray(f.partsZ)&&Array.isArray(f.openings)&&f.rooms&&Number.isFinite(f.height)&&Number.isFinite(f.thick));
+}
+const modified = p => Date.parse(p?.updatedAt||'')||0;
+async function syncCloud(){
+  if(cloudBusy||(!cloudFolder&&!Object.keys(cloudPending).length))return;
+  cloudBusy=true;
+  try{
+    for(const [key,p] of Object.entries(cloudPending)){
+      await cloudRequest(p.group,p);
+      if(JSON.stringify(cloudPending[key])===JSON.stringify(p)){delete cloudPending[key];persistPending();}
+    }
+    if(cloudFolder){
+      const {projects}=await cloudRequest(cloudFolder);
+      let changed=false,activeChanged=false;
+      for(const raw of projects||[]){
+        if(!usableCloudProject(raw))continue;
+        const p=upgrade({...raw,group:cloudFolder}),i=library.findIndex(q=>q.id===p.id);
+        if(cloudPending[cloudFolder+'/'+p.id])continue;
+        if(p.id===current.id){
+          if(modified(p)>modified(current)&&!modal&&!document.hidden&&Date.now()-lastInteraction>2500){
+            current=clone(p);bindFloor();roomKey='';furnitureIndex=-1;activeChanged=true;changed=true;
+          }
+        }else if(i<0){library.push(p);changed=true;}
+        else if(modified(p)>modified(library[i])){library[i]=p;changed=true;}
+      }
+      if(changed)save(false);
+      if(activeChanged){normalize();render();}
+    }
+    setCloudState(Object.keys(cloudPending).length?'saving':'saved');
+  }catch{setCloudState('offline');}
+  finally{cloudBusy=false;}
+}
+async function enterCloudFolder(name){
+  const error=document.getElementById('cloudError');
+  name=folderName(name);
+  if(!validFolder(name)){if(error)error.textContent='Используйте буквы, цифры, пробел, дефис или подчёркивание.';return;}
+  if(error)error.textContent='Подключение…';
+  try{
+    const {projects}=await cloudRequest(name);
+    if(!Array.isArray(projects))throw new Error();
+    registerGroup(name);
+    const local=library.filter(p=>folderName(p.group)===name);
+    const remote=projects.filter(usableCloudProject).map(p=>upgrade({...p,group:name}));
+    const merged=new Map(remote.map(p=>[p.id,p]));
+    const uploads=[];
+    for(const p of local){
+      const r=merged.get(p.id);
+      if(!r||modified(p)>modified(r)){const copy={...clone(p),group:name};merged.set(p.id,copy);uploads.push(copy);}
+    }
+    library=library.filter(p=>folderName(p.group)!==name);
+    library.push(...merged.values());
+    cloudFolder=name;localStorage.setItem('stvor-cloud-folder-v1',name);
+    for(const p of uploads)queueCloud(p);
+    const first=[...merged.values()].sort((a,b)=>modified(b)-modified(a))[0];
+    if(first)current=clone(first);
+    else {current=fresh();current.floors=[makeFloor()];current.name='Новый дом';current.group=name;}
+    bindFloor(0);selected=0;roomKey='';undoStack=[];redoStack=[];
+    if(first)save(false);else save();
+    closeModal();switchStage(0);await syncCloud();
+  }catch{if(error)error.textContent='Облачное хранилище недоступно. Проверьте подключение Upstash Redis в Vercel.';}
+}
+document.addEventListener('submit',e=>{
+  if(e.target.id!=='cloudForm')return;
+  e.preventDefault();enterCloudFolder(new FormData(e.target).get('folder'));
+});
+for(const event of ['pointerdown','keydown','input'])document.addEventListener(event,()=>{lastInteraction=Date.now();},{capture:true});
+window.addEventListener('focus',syncCloud);
+setInterval(syncCloud,15000);
 function downloadFile(text,type,ext,name=current.name){
   const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');
   a.href=url;a.download=String(name).replace(/[\\/:*?"<>|]/g,'_')+'.'+ext;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -834,6 +945,7 @@ document.addEventListener('click',e=>{
     case 'undo':undo();break;
     case 'redo':redo();break;
     case 'projects':openModal('projects');break;
+    case 'workspace':openModal('workspace');break;
     case 'export':openModal('export');break;
     case 'close':closeModal();break;
     case 'newproject':current=fresh();current.floors=[makeFloor()];current.group=browseGroup;bindFloor(0);current.name='Новый дом '+(library.length+1);undoStack=[];redoStack=[];selected=0;roomKey='';save();closeModal();switchStage(0);break;
@@ -858,7 +970,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{
   const el=e.target,d=el.dataset;
-  if(d.moveproject){const p=library.find(p=>p.id===d.moveproject);if(p&&projectGroups.includes(el.value)){p.group=el.value;if(p.id===current.id)current.group=el.value;save(false);render();openModal('projects',browseGroup);}return;}
+  if(d.moveproject){const p=library.find(p=>p.id===d.moveproject);if(p&&projectGroups.includes(el.value)){p.group=el.value;p.updatedAt=new Date().toISOString();if(p.id===current.id){current.group=p.group;current.updatedAt=p.updatedAt;}save(false);if(cloudFolder&&p.group===cloudFolder)queueCloud(p);render();openModal('projects',browseGroup);}return;}
   if(el.id==='projectName'){change(()=>current.name=el.value.trim().slice(0,70)||'Без названия',false);return;}
   if(d.num){const v=Number(el.value);change(()=>{
     const obj=['height','thick'].includes(d.num)?floor:current,old=obj[d.num];if(el.value!==''&&Number.isFinite(v)){
@@ -926,3 +1038,4 @@ document.addEventListener('keydown',e=>{
 });
 const fileInput=document.createElement('input');fileInput.type='file';fileInput.id='importFile';fileInput.accept='.json,application/json';fileInput.hidden=true;document.body.append(fileInput);
 normalize();save(false);render();
+if(cloudFolder||Object.keys(cloudPending).length)setTimeout(syncCloud,0);
